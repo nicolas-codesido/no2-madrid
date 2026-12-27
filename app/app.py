@@ -1,5 +1,5 @@
 # App del TFM · NO₂ en Madrid
-# Se arranca desde la carpeta "entregable" con:  streamlit run app/app.py
+# Se arranca desde la carpeta del proyecto con:  streamlit run app/app.py
 # Lee los datos que generan los notebooks (data/limpio y data/soporte). La previsión 2025 no se reentrena;
 # el simulador y "Qué pasa si quitamos un dato" sí entrenan un XGBoost en la app
 

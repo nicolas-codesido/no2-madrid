@@ -1,8 +1,30 @@
-# TFM · NO₂ en Madrid
+# Predicción de NO₂ en Madrid
+
+¿Se puede saber qué días habrá mala calidad del aire en cada zona de Madrid? Este proyecto predice el NO₂ hora a hora en las 5 zonas oficiales con datos abiertos, y avisa de los días malos.
 
 **[Ver la app en línea](https://no2-madrid.streamlit.app/)**
 
-Predicción del NO₂ por hora en las 5 zonas oficiales de Madrid durante todo 2025, **semana a semana**: cada una se predice entrenando solo con lo anterior (2024 + las semanas de 2025 ya pasadas)
+[![App de NO₂ en Madrid](docs/app.png)](https://no2-madrid.streamlit.app/)
+
+## Resultados en 2025
+
+- **Detecta el 84 % de los días malos:** 439 de 521.
+- **Acierta 7 de cada 10 avisos.** Avisar todos los días solo acertaría el 36 %.
+- **Error medio de 6,08 µg/m³**, menos de la mitad que repetir la semana anterior (13,31).
+
+El modelo se evalúa **semana a semana**: cada semana de 2025 se predice entrenando solo con lo anterior (2024 y las semanas de 2025 ya pasadas).
+
+**Herramientas:** Python, pandas, statsmodels, scikit-learn, XGBoost, Plotly y Streamlit.
+
+Trabajo final de Data Analytics (Neoland), diciembre de 2026.
+
+## Limitaciones
+
+- **Usa la meteorología medida, no la prevista.** Para avisar con antelación habría que usar la previsión del tiempo, y el error sería mayor.
+- **Se queda corto en los picos.** Por eso el umbral del aviso está por debajo de 60 µg/m³, a cambio de más falsas alarmas.
+- **La meteorología es una media de toda la ciudad**, no de cada zona.
+
+<br>
 
 ## Datos
 
@@ -62,7 +84,7 @@ streamlit run app/app.py
 
 <br>
 
-## Resultados (test 2025)
+## Resultados por zona (test 2025)
 
 Métricas del `05_modelo`: todo 2025 predicho semana a semana.
 
