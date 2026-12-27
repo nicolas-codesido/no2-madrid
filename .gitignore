@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.venv/
+venv/
+
+# Streamlit: claves privadas
+.streamlit/secrets.toml
+
+# Datos originales: pesan mucho y se descargan del Ayuntamiento
+data/raw/*
+!data/raw/README.md
+
+# Apuntes personales
+teoria_*.md
+
+# Sistema
+.DS_Store
+Thumbs.db
+desktop.ini

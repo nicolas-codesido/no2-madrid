@@ -1,0 +1,12 @@
+# App (Streamlit)
+streamlit>=1.50
+pandas>=2.2
+plotly>=6.0
+xgboost>=2.1
+scikit-learn>=1.5
+
+# Notebooks
+numpy
+matplotlib
+seaborn
+statsmodels
