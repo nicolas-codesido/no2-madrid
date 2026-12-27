@@ -1,5 +1,7 @@
 # TFM · NO₂ en Madrid
 
+**[Ver la app en línea](https://no2-madrid.streamlit.app/)**
+
 Predicción del NO₂ por hora en las 5 zonas oficiales de Madrid durante todo 2025, **semana a semana**: cada una se predice entrenando solo con lo anterior (2024 + las semanas de 2025 ya pasadas)
 
 ## Datos
@@ -33,6 +35,17 @@ Streamlit (`app/app.py`). Lee `no2_limpio.csv`, `meteo_limpio.csv`, `prediccion_
 'Qué pasa si quitamos un dato?' entrena XGBoost en la app con el NO₂ medio de Madrid (media de todas las estaciones): aprende con 2024 y predice 2025 de una vez, no semana a semana, con y sin cada grupo de variables.
 
 El simulador entrena en la app un XGBoost, pero una sola vez con todo 2024 y 2025. Cada opción se traduce a valores típicos de los datos: la época da el mes del medio y su humedad mediana; el tipo de tiempo, la presión y su cambio en 24 h (anticiclón y borrasca = el 10 % de horas con la presión más alta y más baja de esa época) y pone el viento en su valor típico (0,5 / 1 / 1,7 m/s).
+
+<br>
+
+## Ejecutar en local
+
+```bash
+git clone https://github.com/nicolas-codesido/no2-madrid.git
+cd no2-madrid
+pip install -r requirements.txt
+streamlit run app/app.py
+```
 
 <br>
 
