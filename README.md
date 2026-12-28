@@ -8,7 +8,7 @@
 
 ## Resultados en 2025
 
-- **Detecta el 84 % de los días con mala calidad del aire.**
+- **Detecta el 84 % de los días con mala calidad del aire** en las 4 zonas con aviso.
 - **Acierta 7 de cada 10 avisos.** Avisar todos los días solo acertaría el 36 %.
 - **Error medio de 6,08 µg/m³**, menos de la mitad que repetir la semana anterior (13,31).
 
@@ -114,7 +114,7 @@ Métricas del `05_modelo`: todo 2025 predicho semana a semana.
 - **MAE 6,08 µg/m³:** es menos que la OLS (8,09) y que repetir la semana anterior (13,31). Con un NO₂ medio de 20–30 µg/m³, basta para saber en qué tramo de calidad estará el aire
 - **RMSE 8,71:** los errores grandes se concentran en los picos, que es donde el modelo se queda corto. Por eso los umbrales del aviso están por debajo de 60
 - **R² test 0,61–0,77:** el Noroeste tiene el R² más bajo pero el menor MAE, porque su NO₂ es bajo y varía poco
-- **Recall 0,84:** de los 521 días malos de 2025 (cada zona cuenta por separado), el modelo avisó de 439 y se escaparon 82. Es la métrica prioritaria
+- **Recall 0,84:** de los 521 días malos de 2025 en las 4 zonas con aviso (cada zona cuenta por separado), el modelo avisó de 439 y se escaparon 82. Es la métrica prioritaria
 - **Precision 0,70:** avisar todos los días solo acertaría el 36 %
 
 <br>
