@@ -8,7 +8,7 @@
 
 ## Resultados en 2025
 
-- **Detecta el 84 % de los días con mala calidad del aire** en las 4 zonas con aviso.
+- **Detecta el 84 % de los días con mala calidad del aire.**
 - **Acierta 7 de cada 10 avisos.** Avisar todos los días solo acertaría el 36 %.
 - **Error medio de 6,08 µg/m³**, menos de la mitad que repetir la semana anterior (13,31).
 
