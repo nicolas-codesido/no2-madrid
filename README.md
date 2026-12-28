@@ -54,7 +54,7 @@ Streamlit (`app/app.py`). Lee `no2_limpio.csv`, `meteo_limpio.csv`, `prediccion_
 | Análisis | Error medio, días malos avisados y avisos que aciertan en 2025. Previsto frente a real en una semana (días con aviso sombreados), qué pasa si se quita un dato y el aviso por días |
 | Simulador | Eliges zona, época, tipo de día, hora, viento y tipo de clima y da el NO₂ simulado, su calidad y si pasa el umbral|
 
-'Qué pasa si quitamos un dato?' entrena XGBoost en la app con el NO₂ medio de Madrid (media de todas las estaciones): aprende con 2024 y predice 2025 de una vez, no semana a semana, con y sin cada grupo de variables.
+'¿Qué pasa si quitamos un dato?' entrena XGBoost en la app con el NO₂ medio de Madrid (media de todas las estaciones): aprende con 2024 y predice 2025 de una vez, no semana a semana, con y sin cada grupo de variables.
 
 El simulador entrena en la app un XGBoost, pero una sola vez con todo 2024 y 2025. Cada opción se traduce a valores típicos de los datos: la época da el mes del medio y su humedad mediana; el tipo de tiempo, la presión y su cambio en 24 h (anticiclón y borrasca = el 10 % de horas con la presión más alta y más baja de esa época) y pone el viento en su valor típico (0,5 / 1 / 1,7 m/s).
 

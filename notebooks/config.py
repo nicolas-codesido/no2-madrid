@@ -1,4 +1,4 @@
-# Configuración común de los notebooks del TFM (NO₂ en Madrid)
+# Configuración común de los notebooks del proyecto final (NO₂ en Madrid)
 # Se importa con:  from config import ruta_raw, ruta_limpio, zonas, estacion_zona, festivos, umbral_aviso, calidad_no2
 # Si cambia algo (una ruta, una estación, un festivo), se cambia solo aquí
 
