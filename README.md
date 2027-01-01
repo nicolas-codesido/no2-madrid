@@ -119,6 +119,14 @@ Métricas del `05_modelo`: todo 2025 predicho semana a semana.
 
 <br>
 
+## Evaluación de intervalos de predicción
+
+Evalué un sistema alternativo de avisos mediante regresión cuantílica con XGBoost. Las bandas P10–P90 alcanzaron una cobertura horaria del 79,9 %, frente al 80 % esperado.
+
+Sin embargo, a igualdad de recall, utilizar el límite superior como criterio de aviso generó entre un 31 % y un 33 % más de falsas alarmas en los dos escenarios retrospectivos evaluados. La validación temporal también favoreció al modelo puntual en precisión y F1, por lo que mantuve el sistema de umbrales por zona.
+
+<br>
+
 ## Niveles de referencia: índice europeo (EEA)
 
 NO₂ horario (µg/m³)
