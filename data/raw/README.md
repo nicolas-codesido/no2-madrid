@@ -2,7 +2,7 @@
 
 No se incluyen en el repositorio por su tamaño. Son datos abiertos del [Ayuntamiento de Madrid](https://datos.madrid.es).
 
-Solo hacen falta para repetir la limpieza (notebooks `01` y `02`). La app funciona con los datos limpios de `data/limpio`, que sí están incluidos.
+Solo hacen falta para repetir la limpieza (notebooks `01` y `02`). La app funciona con los datos limpios de [`data/processed`](../processed/), que sí están incluidos.
 
 | Archivo | Contenido | Años |
 |---|---|---|

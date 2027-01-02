@@ -10,8 +10,8 @@ import pandas as pd
 # carpeta "proyecto": la que contiene a "notebooks" (donde está este archivo), así vale en cualquier ordenador
 ruta_proyecto = str(Path(__file__).resolve().parent.parent)
 ruta_raw = str(Path(ruta_proyecto) / "data" / "raw")           # CSV originales del Ayuntamiento
-ruta_limpio = str(Path(ruta_proyecto) / "data" / "limpio")     # no2_limpio.csv y meteo_limpio.csv
-ruta_soporte = str(Path(ruta_proyecto) / "data" / "soporte")   # zonas y predicciones para el dashboard
+ruta_limpio = str(Path(ruta_proyecto) / "data" / "processed")     # no2_limpio.csv y meteo_limpio.csv
+ruta_soporte = str(Path(ruta_proyecto) / "data" / "support")   # zonas y predicciones para el dashboard
 
 # ---------- ZONAS ----------
 # zonas oficiales del protocolo de episodios de NO₂ del Ayuntamiento (código de estación)

@@ -47,7 +47,7 @@ python -m pip install -r requirements.txt
 python -m streamlit run app/app.py
 ```
 
-El repositorio incluye los datos limpios, las predicciones y los límites de las zonas. La [interfaz](app/app.py) y los [cálculos](app/datos.py) se mantienen por separado.
+El repositorio incluye los [datos limpios](data/processed/), las [predicciones](data/support/prediccion_2025.csv) y los [límites de las zonas](data/support/zonas.geojson). La [interfaz](app/app.py) y los [cálculos](app/datos.py) se mantienen por separado.
 
 ## Datos y fuentes
 
