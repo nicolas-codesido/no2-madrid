@@ -1,9 +1,5 @@
-# App del proyecto final · NO₂ en Madrid
-# Se arranca desde la carpeta del proyecto con:  streamlit run app/app.py
-# Lee los datos que generan los notebooks (data/limpio y data/soporte). La previsión 2025 no se reentrena;
-# el simulador y "Qué pasa si quitamos un dato" sí entrenan un XGBoost en la app
+"""Panel de NO₂ en Madrid. Ejecutar con streamlit run app/app.py."""
 
-import json
 import math
 import socket
 import sys
@@ -13,136 +9,47 @@ from pathlib import Path
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
-from xgboost import XGBRegressor
 
-# config.py está en la carpeta notebooks: se añade a la ruta para importarlo (rutas, zonas, calidades)
-sys.path.append(str(Path(__file__).resolve().parent.parent / "notebooks"))
-from config import ruta_limpio, ruta_soporte, zonas, estacion_zona, calidades, umbral_aviso, calidad_no2, festivos # type: ignore
+notebooks = str(Path(__file__).resolve().parents[1] / "notebooks")
+if notebooks not in sys.path:
+    sys.path.append(notebooks)
 
-# ---------- PÁGINA ----------
+from config import calidades, calidad_no2, umbral_aviso, zonas
+from datos import (
+    calcular_confinamiento, calcular_sin_datos, calidades_app, cargar_meteo,
+    cargar_no2, cargar_prediccion, cargar_zonas, grupos_datos, metricas, por_dia,
+    sim_epocas, sim_extremos, sim_modelo, sim_prever, sim_tiempo_tipico,
+    sim_tiempos, sim_tipos_dia,
+)
+
 st.set_page_config(page_title="NO₂ en Madrid", page_icon="🌫️", layout="wide")
-
-# tarjetas (los st.container con key "tarjeta_..."): fondo casi transparente (según el tema) y sin borde
-st.markdown(
-    """<style>
-    [class*="st-key-tarjeta"] {
-        background: rgba(255, 255, 255, 0.045);
-        border: none !important;
-    }
-    /* menos espacio arriba (Streamlit deja 6rem por defecto), para que la página empiece más alta */
-    [data-testid="stMainBlockContainer"] {
-        padding-top: 3rem;
-    }
-    /* el script de los desplegables (iframe oculto) no ocupa hueco */
-    .stElementContainer:has(> iframe[title="st.iframe"][height="0"]),
-    .stElementContainer[height="0px"]:has(> iframe[title="st.iframe"]),
-    .stElementContainer:has(iframe[srcdoc*="cerrarAtribucion"]) {
-        display: none;
-    }
-    /* gráficos (menos el mapa): panel algo más oscuro que la tarjeta, con esquinas redondeadas */
-    .stElementContainer:not([class*="st-key-mapa"]) [data-testid="stPlotlyChart"] {
-        background: rgba(0, 0, 0, 0.22);
-        border-radius: 8px;
-        overflow: hidden;
-    }
-    /* cifras de NO₂ previsto y real abajo del todo de su columna, a la altura de la base de la tarjeta */
-    [data-testid="stLayoutWrapper"]:has(> .st-key-cifras_prevision) {
-        margin-top: auto;
-    }
-    /* "Calidad: …" pegada a su cifra */
+st.html("""
+<style>
+    [data-testid="stMainBlockContainer"] { padding-top: 3rem; }
+    [class*="st-key-tarjeta"] { background: color-mix(in srgb, currentColor 4%, transparent); }
+    [data-testid="stLayoutWrapper"]:has(> .st-key-cifras_prevision) { margin-top: auto; }
     .st-key-cifras_prevision .stElementContainer:has([data-testid="stCaptionContainer"]) {
         margin-top: -0.9rem;
     }
-    /* etiquetas "NO₂ previsto" y "NO₂ medido" subrayadas */
-    .st-key-cifras_prevision [data-testid="stMetricLabel"] p {
-        text-decoration: underline;
-        text-decoration-thickness: 1px;
-        text-decoration-color: rgba(255, 255, 255, 0.4);
-        text-underline-offset: 3px;
-    }
-    /* fuente y sensibles, un poco más pequeñas */
     .st-key-fuente_prevision [data-testid="stCaptionContainer"] {
         font-size: 0.8rem;
-        padding-left: 18px;   /* tabulado, a la altura del texto del recuadro de color */
+        padding-left: 18px;
     }
-    /* modo claro (clase "tema-claro", la pone el script de abajo): mismos fondos suaves, pero oscuros sobre blanco */
-    .tema-claro [class*="st-key-tarjeta"] {
-        background: rgba(0, 0, 0, 0.035);
-    }
-    .tema-claro .stElementContainer:not([class*="st-key-mapa"]) [data-testid="stPlotlyChart"] {
-        background: rgba(255, 255, 255, 0.8);
-    }
-    .tema-claro .st-key-cifras_prevision [data-testid="stMetricLabel"] p {
-        text-decoration-color: rgba(0, 0, 0, 0.35);
-    }
-    /* mapa: hay dos (oscuro y claro) y solo se ve el del tema; el otro queda plegado, con su tamaño, por si se cambia */
-    .st-key-mapa_claro, .tema-claro .st-key-mapa {
-        max-height: 0;
-        overflow: hidden;
-        margin-top: -1rem;      /* sin el hueco entre elementos */
-    }
-    .tema-claro .st-key-mapa_claro {
-        max-height: none;
-        overflow: visible;
-        margin-top: 0;
-    }
-    .tema-claro [data-testid="stPlotlyChart"] .gridlayer path {
-        stroke: rgba(0, 0, 0, 0.1) !important;     /* rejilla de los gráficos */
-    }
-    /* "Todo el día": la línea y los puntos del NO₂ real son blancos; en modo claro, negros (también en la leyenda) */
-    .tema-claro .st-key-dia .scatterlayer .js-line, .tema-claro .st-key-dia .legend .js-line {
-        stroke: #191919 !important;
-    }
-    .tema-claro .st-key-dia .scatterlayer .point, .tema-claro .st-key-dia .legend .scatterpts path {
-        fill: #191919 !important;
-    }
-    </style>""",
-    unsafe_allow_html=True,
-)
-# desplegables (st.selectbox) solo con clic: Streamlit deja escribir en ellos para buscar; con "readonly" no se puede.
-# Un script mínimo marca cada desplegable de la página, también los que aparecen al cambiar de pestaña
-st.iframe(
-    """<script>
-    const doc = window.parent.document;
-    const bloquear = () => doc.querySelectorAll('[data-testid="stSelectbox"] input').forEach(i => {
-        i.setAttribute("readonly", "true"); i.setAttribute("inputmode", "none");
-    });
-    // atribución del mapa (© OpenStreetMap · © CARTO): sale cerrada, solo la "i"; al pulsarla se abre como siempre
-    const cerrarAtribucion = () => doc.querySelectorAll('.maplibregl-ctrl-attrib.maplibregl-compact-show:not([data-cerrada])')
-        .forEach(a => { a.classList.remove("maplibregl-compact-show"); a.removeAttribute("open"); a.setAttribute("data-cerrada", "1"); });
-    // modo claro u oscuro: se mira el color de fondo de la app (vale también si se cambia en Settings sin recargar)
-    const marcarTema = () => {
-        const app = doc.querySelector('[data-testid="stApp"]');
-        if (!app) return;
-        const [r, g, b] = getComputedStyle(app).backgroundColor.match(/\\d+/g).map(Number);
-        const claro = (0.299 * r + 0.587 * g + 0.114 * b) > 128;
-        if (doc.documentElement.classList.contains("tema-claro") !== claro) doc.documentElement.classList.toggle("tema-claro", claro);
-    };
-    const revisar = () => { bloquear(); cerrarAtribucion(); marcarTema(); };
-    revisar();
-    new MutationObserver(revisar).observe(doc.body, {childList: true, subtree: true, attributes: true, attributeFilter: ["class"]});
-    </script>""",
-    height=1,                  # st.iframe no acepta 0: el CSS de arriba lo oculta
-)
+</style>
+""")
 
-# gráficos sin fondo propio (el panel lo pone el CSS de arriba) y con la cuadrícula algo más visible
-fondo_transparente = dict(paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-                          xaxis_gridcolor="rgba(255,255,255,0.14)", yaxis_gridcolor="rgba(255,255,255,0.14)")
+oscuro = st.context.theme.type == "dark"
+color_medida = "#fafafa" if oscuro else "#191919"
+rejilla = "rgba(128,128,128,0.22)"
+fondo_transparente = dict(
+    paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+    xaxis_gridcolor=rejilla, yaxis_gridcolor=rejilla,
+)
 # barra de arriba a la derecha de cada gráfico: solo descargar y pantalla completa (se quitan zoom, mover, etc.)
 config_grafico = {"displaylogo": False, "modeBarButtonsToRemove": [
     "zoom2d", "pan2d", "select2d", "lasso2d", "zoomIn2d", "zoomOut2d", "autoScale2d", "resetScale2d",
     "hoverClosestCartesian", "hoverCompareCartesian", "toggleSpikelines",
     "pan", "zoomInMap", "zoomOutMap", "resetViewMap"]}
-
-# nombre de cada zona en zonas.geojson → nombre usado en los notebooks
-zona_geojson = {
-    "Interior de la M-30": "Centro",
-    "Sureste": "Sureste",
-    "Noreste": "Noreste",
-    "Noroeste": "Noroeste",
-    "Suroeste": "Suroeste",
-}
-
 
 # colores de los gráficos: el año que se destaca en azul, el resto en gris
 azul = "#257de0"
@@ -151,10 +58,6 @@ gris_claro = "#c4c4c4"
 gris_oscuro = "#4d4d4d"
 
 # colores oficiales del índice europeo de calidad del aire (EEA), de Buena a Extremadamente mala
-# en la app no se muestra "Extremadamente mala" (más de 150): en 2025 no aparece nunca; si un valor pasara de 150,
-# se ve como "Muy mala"
-calidades_app = [c for c in calidades if c != "Extremadamente mala"]
-
 color_calidad = dict(zip(calidades, ["#50F0E6", "#50CCAA", "#F0E641", "#FF5050", "#960032", "#7D2181"]))
 
 
@@ -178,123 +81,9 @@ def fecha_corta(f):
     return f"{dias_semana[f.weekday()]} {f.day} {meses[f.month - 1]}"
 
 
-# ---------- CARGA DE DATOS ----------
-# @st.cache_data: se lee una sola vez y se guarda en memoria (si no, se leería en cada clic)
-
-@st.cache_data
-def cargar_prediccion():
-    # predicción 2025 del XGBoost (notebook 05): NO₂ real y previsto, aviso del día y calidad por zona y hora
-    pred = pd.read_csv(Path(ruta_soporte) / "prediccion_2025.csv", parse_dates=["fecha_hora"])
-    # semana como en el notebook 05: la 1 va del 1 de enero (miércoles) al domingo 5, y después de lunes a domingo (53 semanas)
-    lunes_previo = pd.Timestamp("2024-12-30")   # lunes de la semana del 1 de enero
-    pred["semana"] = (pred["fecha_hora"] - lunes_previo).dt.days // 7 + 1
-    pred["dia"] = pred["fecha_hora"].dt.date
-    pred["hora"] = pred["fecha_hora"].dt.hour
-    # calidad como categoría ordenada (Buena < Aceptable < ... ) para ordenar y colorear bien
-    for col in ["calidad_prevista", "calidad_real"]:
-        pred[col] = pd.Categorical(pred[col].replace("Extremadamente mala", "Muy mala"), categories=calidades_app, ordered=True)
-    return pred
-
-
-@st.cache_data
-def cargar_zonas():
-    # contorno de las 5 zonas; se añade a cada una el nombre de los notebooks
-    with open(Path(ruta_soporte) / "zonas.geojson", encoding="utf-8") as f:
-        geo = json.load(f)
-    for zona in geo["features"]:
-        zona["properties"]["zona"] = zona_geojson[zona["properties"]["DES_ZONA"]]
-    return geo
-
-
-@st.cache_data
-def cargar_no2():
-    # NO₂ por hora para la pestaña del confinamiento (2019–2025):
-    # - de Madrid: media de todas las estaciones (como el notebook 04)
-    # - de cada zona: media de sus estaciones (como el notebook 05), para la calidad del aire
-    no2 = pd.read_csv(Path(ruta_limpio) / "no2_limpio.csv", parse_dates=["fecha_hora"])
-    no2_madrid = no2.groupby("fecha_hora")["no2"].mean()
-    no2_zonas = (no2.assign(zona=no2["ESTACION"].map(estacion_zona)).dropna(subset=["zona"])
-                 .groupby(["fecha_hora", "zona"])["no2"].mean().reset_index())
-    return no2_madrid, no2_zonas
-
-
-@st.cache_data
-def calcular_confinamiento(no2_madrid, no2_zonas):
-    # lo mismo que el notebook 04, para que las cifras coincidan
-
-    # serie diaria con media móvil de 7 días (suaviza los fines de semana); 2019 se mueve a las fechas de 2020
-    diario = no2_madrid.resample("D").mean().rolling(7).mean()
-    d2019 = diario[diario.index.year == 2019]
-    d2019.index = d2019.index + pd.DateOffset(years=1)
-    serie = pd.DataFrame({"2019": d2019, "2020": diario[diario.index.year == 2020]})
-
-    # media del confinamiento estricto (15/03 al 03/05) en cada año
-    estricto = pd.Series({a: no2_madrid.loc[f"{a}-03-15":f"{a}-05-03 23:00"].mean() for a in range(2019, 2024)})
-
-    # caída de cada fase de 2020 frente a las mismas fechas de 2019
-    fases = pd.DataFrame(
-        [("Antes", "01-01", "03-14"), ("Confinamiento estricto", "03-15", "05-03"),
-         ("Desescalada", "05-04", "06-20"), ("Nueva normalidad", "06-21", "07-31")],
-        columns=["fase", "inicio", "fin"])
-    fases["cambio"] = [
-        (no2_madrid.loc[f"2020-{i}":f"2020-{f} 23:00"].mean() - no2_madrid.loc[f"2019-{i}":f"2019-{f} 23:00"].mean())
-        / no2_madrid.loc[f"2019-{i}":f"2019-{f} 23:00"].mean()
-        for i, f in zip(fases["inicio"], fases["fin"])]
-
-    # calidad del aire (índice europeo) en esas fechas: % de horas de cada calidad, sumando las 5 zonas
-    calidad = {}
-    for a in [2019, 2020]:
-        ventana = no2_zonas[no2_zonas["fecha_hora"].between(f"{a}-03-15", f"{a}-05-03 23:00")]
-        calidad[a] = calidad_no2(ventana["no2"]).value_counts().reindex(calidades)
-    calidad = pd.DataFrame(calidad).T                     # filas: año · columnas: calidad (nº de horas)
-    calidad["Muy mala"] += calidad.pop("Extremadamente mala")   # más de 150 cuenta como "Muy mala" (calidades_app)
-    return serie, estricto, calidad, fases
-
-
-@st.cache_data
-def cargar_meteo():
-    # meteo media de Madrid por hora (2024–2025), la misma que usa el modelo del notebook 05
-    return pd.read_csv(Path(ruta_limpio) / "meteo_limpio.csv", parse_dates=["fecha_hora"], index_col="fecha_hora")
-
-
-# datos que usa el modelo, en palabras sencillas → columnas del XGBoost (notebook 05)
-# (época del año, humedad y presión van juntas: por separado se solapan y apenas cambian el error; en una semana el mes no cambia)
-grupos_datos = {"Viento": ["viento_vel", "viento_12h"], "Hora del día": ["hora"],
-                "Día y festivos": ["dia_semana", "festivo"],
-                "Época, humedad y presión": ["mes", "humedad", "presion", "presion_dif24"]}
-
-
-@st.cache_data
-def calcular_sin_datos(no2_madrid, meteo, grupos):
-    # ¿qué pasa si el modelo no tiene un dato? El XGBoost del notebook 05 (mismas variables y parámetros) se entrena
-    # con 2024 y predice 2025 (NO₂ medio de Madrid): una vez con todo y otra vez sin cada grupo de datos.
-    # Se calcula una sola vez al abrir la app (cache), no en cada clic
-    meteo_h = meteo[["viento_vel", "presion", "humedad"]].asfreq("h").ffill()
-    meteo_h["presion_dif24"] = meteo_h["presion"] - meteo_h["presion"].shift(24)
-    meteo_h["viento_12h"] = meteo_h["viento_vel"].shift(1).rolling(12).mean()
-    no2 = no2_madrid.loc["2024":"2025"]
-    f = no2.index
-    datos = pd.DataFrame({"hora": f.hour, "dia_semana": f.dayofweek, "mes": f.month,
-                          "festivo": f.normalize().isin(festivos).astype(int)}, index=f).join(meteo_h)
-    datos["no2"] = no2
-    datos = datos.dropna()
-    variables = ["hora", "dia_semana", "mes", "festivo", "viento_vel", "presion", "presion_dif24", "viento_12h", "humedad"]
-    train, test = datos.loc["2024"], datos.loc["2025"]
-
-    def prever(columnas):
-        modelo = XGBRegressor(n_estimators=100, max_depth=4, learning_rate=0.1, subsample=0.8, colsample_bytree=0.8,
-                              random_state=42).fit(train[columnas], train["no2"])
-        return modelo.predict(test[columnas]).clip(0)
-
-    previsiones = pd.DataFrame({"Real": test["no2"], "Con todos los datos": prever(variables)}, index=test.index)
-    for nombre, quitar in grupos.items():
-        previsiones[nombre] = prever([v for v in variables if v not in quitar])
-    return previsiones
-
-
 @st.cache_data(ttl=60)
 def hay_internet():
-    # el fondo del mapa (calles, en oscuro) se descarga de internet; sin conexión se usa un fondo liso
+    # el fondo del mapa se descarga de internet; sin conexión se usa un fondo liso
     try:
         socket.create_connection(("basemaps.cartocdn.com", 443), timeout=1.5).close()
         return True
@@ -339,41 +128,17 @@ recomendaciones = {
 texto_blanco = ["Muy mala", "Extremadamente mala"]
 
 
-def por_dia(datos):
-    # de horas a días, como en el notebook 05: un día es malo si tiene alguna hora de más de 60
-    return (datos.assign(mala=datos["no2_real"] > umbral_aviso)
-            .groupby(["zona", "dia"]).agg(malo=("mala", "any"), horas_malas=("mala", "sum"), aviso=("aviso_dia", "max")))
-
-
-def metricas(datos, avisa):
-    # métricas del test, como en el notebook 05: error del NO₂ (por hora) y, si la zona avisa, calidad del aviso (por día)
-    real, previsto = datos["no2_real"], datos["no2_previsto"]
-    error = real - previsto
-    fila = {"MAE": error.abs().mean(),                                  # error medio en µg/m³
-            "RMSE": (error ** 2).mean() ** 0.5}                         # castiga más los errores grandes (los picos)
-    if avisa:
-        dias = por_dia(datos)
-        malo, aviso = dias["malo"], dias["aviso"] == 1                  # día malo de verdad / el modelo avisa ese día
-        tp = (malo & aviso).sum()
-        fila["Recall"] = tp / malo.sum() if malo.sum() else float("nan")       # de los días malos, cuántos se avisan
-        fila["Precision"] = tp / aviso.sum() if aviso.sum() else float("nan")   # de los avisos, cuántos aciertan
-        fila["Horas malas cubiertas"] = (dias.loc[aviso, "horas_malas"].sum() / dias["horas_malas"].sum()
-                                         if dias["horas_malas"].sum() else float("nan"))   # horas malas dentro de un día avisado
-        fila["% días malos"] = malo.mean()                              # referencia: lo que acertaría avisar todos los días
-    return fila
-
-
 pred = cargar_prediccion()
 geo = cargar_zonas()
 no2_madrid, no2_zonas = cargar_no2()
 
-
-
 def coma(valor, decimales=2):
     # número con coma decimal (6.08 → "6,08"); vacío → "—"
     return "—" if pd.isna(valor) else f"{valor:.{decimales}f}".replace(".", ",")
+
+
 zonas_con_aviso = [z for z in zonas if pred.loc[pred["zona"] == z, "aviso_dia"].sum() > 0]   # el Noroeste no avisa
-# umbral del aviso de cada zona: lo guarda el notebook 05 en el CSV (vacío en el Noroeste, que no avisa)
+# umbral del aviso de cada zona: lo guarda el notebook 04 en el CSV (vacío en el Noroeste, que no avisa)
 umbral_zona = pred.groupby("zona")["umbral_zona"].first().dropna().astype(int).to_dict()
 
 
@@ -385,7 +150,6 @@ st.caption(
 )
 
 # la previsión por zona va primero: es la página principal
-# "Simulador" es orientativo: para quitarla, borrar aquí "Simulador" y pestana_simulador, y su bloque (el último del archivo)
 pestana_prevision, pestana_analisis, pestana_simulador, pestana_confinamiento = st.tabs(
     ["Previsión por zona", "Análisis", "Simulador", "Confinamiento"]
 )
@@ -507,7 +271,7 @@ with pestana_prevision:
 
         # ---- mapa de las 5 zonas coloreado por la calidad prevista ----
         with col_mapa:
-            # leyenda propia encima del mapa: los 6 colores del índice, grandes y con la misma transparencia que el mapa
+            # leyenda propia encima del mapa: los colores del índice, grandes y con la misma transparencia que el mapa
             # (la de plotly salía pequeña y solo con las calidades de esa hora)
             cuadros = "".join(
                 f'<span style="display:inline-flex; align-items:center; margin:0 10px 6px 0; font-size:0.85rem">'
@@ -543,14 +307,15 @@ with pestana_prevision:
                 c_lon, c_lat = centro_poligono(lon, lat)
                 mapa.add_scattermap(lon=[c_lon], lat=[c_lat], mode="text", text=[nombre],
                                     textfont=dict(size=14, color="black"), hoverinfo="skip", showlegend=False)
+            if hay_internet():
+                fondo = "carto-darkmatter" if oscuro else "carto-positron"
+            else:
+                fondo = fondo_liso("#1b1b1b" if oscuro else "#ececec")
             mapa.update_layout(separators=",.", **fondo_transparente,
-                map=dict(style="carto-darkmatter" if hay_internet() else fondo_liso("#1b1b1b"), center=dict(lat=40.475, lon=-3.70), zoom=9.6),
+                map=dict(style=fondo, center=dict(lat=40.475, lon=-3.70), zoom=9.6),
                 margin=dict(l=0, r=0, t=0, b=0), height=440,
             )
             st.plotly_chart(mapa, width="stretch", config=config_grafico, key="mapa")
-            # el mismo mapa con el fondo claro, para el modo claro (el CSS de arriba muestra solo el del tema)
-            mapa_claro = go.Figure(mapa).update_layout(map_style="carto-positron" if hay_internet() else fondo_liso("#ececec"))
-            st.plotly_chart(mapa_claro, width="stretch", config=config_grafico, key="mapa_claro")
 
         # ---- recomendación del índice europeo para la zona elegida ----
         with col_consejo:
@@ -608,8 +373,8 @@ with pestana_prevision:
         # leyenda de las barras: una barra vacía solo para la leyenda (cada barra real lleva el color de su calidad)
         fig_dia.add_bar(x=[None], y=[None], name="Previsto (color = calidad del aire)", marker_color=gris)
         fig_dia.add_scatter(x=dia_zona["hora"], y=dia_zona["no2_real"], name="Real (medido)",
-                            mode="lines+markers", line=dict(color="white", width=2),
-                            marker=dict(size=8, color="white"),                       # línea y puntos blancos
+                            mode="lines+markers", line=dict(color=color_medida, width=2),
+                            marker=dict(size=8, color=color_medida),
                             hovertemplate="%{x:02d}:00 · real %{y:.0f} µg/m³<extra></extra>")
         fig_dia.add_hline(y=umbral_aviso, line=dict(color=gris_oscuro, dash="dash", width=1))
         # si el umbral del aviso queda muy cerca de 60, una etiqueta va encima de su línea y la otra debajo (sin pisarse)
@@ -807,85 +572,12 @@ with pestana_analisis:
 
 
 # ---------- PESTAÑA 3: SIMULADOR DEL TIEMPO (ORIENTATIVO) ----------
-# Bloque autocontenido: funciones propias (empiezan por sim_) y solo lee datos del resto de la app; no cambia nada.
-# Para quitar la pestaña: borrar desde aquí hasta el final y "Simulador" / pestana_simulador en st.tabs (arriba).
-
-sim_variables = ["hora", "dia_semana", "mes", "festivo", "viento_vel", "presion", "presion_dif24", "viento_12h", "humedad"]   # las del notebook 05
-
-
-@st.cache_resource
-def sim_modelo(zona, _no2_zonas, _meteo):
-    # XGBoost de la zona con los mismos parámetros y variables que el notebook 05, pero entrenado una sola vez
-    # con todo 2024 y 2025 (no semana a semana): por eso es orientativo. Se entrena al elegir la zona y se guarda
-    serie = (_no2_zonas[_no2_zonas["zona"] == zona].set_index("fecha_hora")["no2"]
-             .asfreq("h").ffill().loc["2024":"2025"])
-    meteo_h = _meteo[["viento_vel", "presion", "humedad"]].asfreq("h").ffill()
-    meteo_h["presion_dif24"] = meteo_h["presion"] - meteo_h["presion"].shift(24)
-    meteo_h["viento_12h"] = meteo_h["viento_vel"].shift(1).rolling(12).mean()
-    f = serie.index
-    datos = pd.DataFrame({"hora": f.hour, "dia_semana": f.dayofweek, "mes": f.month,
-                          "festivo": f.normalize().isin(festivos).astype(int)}, index=f).join(meteo_h)
-    datos["no2"] = serie
-    datos = datos.dropna()
-    return XGBRegressor(n_estimators=100, max_depth=4, learning_rate=0.1, subsample=0.8, colsample_bytree=0.8,
-                        random_state=42).fit(datos[sim_variables], datos["no2"])
-
-
-def sim_prever(modelo, filas):
-    # filas: lista de dicts con las 9 variables → NO₂ simulado de cada una (sin negativos)
-    return [max(float(v), 0.0) for v in modelo.predict(pd.DataFrame(filas)[sim_variables])]
-
-
-# opciones sencillas del simulador → valores que necesita el modelo
-sim_epocas = {"Invierno": (1, [12, 1, 2]), "Primavera": (4, [3, 4, 5]),        # época → (mes que usa el modelo, meses de la época)
-              "Verano": (7, [6, 7, 8]), "Otoño": (10, [9, 10, 11])}
-sim_tipos_dia = {"Laborable": (1, 0), "Fin de semana": (6, 0), "Festivo": (1, 1)}   # → (día de la semana, festivo): martes, domingo, martes festivo
-sim_tiempos = {"Anticiclón": 0.5, "Normal": 1.0, "Borrasca": 1.7}   # tipo de tiempo → viento típico (m/s): el anticiclón trae calma
-
-
 def sim_viento_tipico():
     # al cambiar el tipo de tiempo, el viento se pone en su valor típico (luego se puede mover)
     st.session_state["sim_viento"] = sim_tiempos[st.session_state["sim_tiempo"]]
 
-
-@st.cache_data
-def sim_tiempo_tipico(_meteo):
-    # valores típicos de cada época en los datos de 2024–2025: humedad, y presión y cambio de presión de cada tipo de tiempo
-    # (anticiclón = el 10 % de horas con la presión más alta de esa época; borrasca = el 10 % más baja)
-    m = _meteo[["presion", "humedad"]].asfreq("h").ffill()
-    m["presion_dif24"] = m["presion"] - m["presion"].shift(24)
-    tipicos = {}
-    for epoca, (_, meses_e) in sim_epocas.items():
-        e = m[m.index.month.isin(meses_e)]
-        alta, baja = e["presion"] >= e["presion"].quantile(0.9), e["presion"] <= e["presion"].quantile(0.1)
-        tipicos[epoca] = {"humedad": e["humedad"].median(),
-                          "Anticiclón": (e.loc[alta, "presion"].median(), e.loc[alta, "presion_dif24"].median()),
-                          "Normal": (e["presion"].median(), e["presion_dif24"].median()),
-                          "Borrasca": (e.loc[baja, "presion"].median(), e.loc[baja, "presion_dif24"].median())}
-    return tipicos
-
-
-@st.cache_data
-def sim_extremos(zona, _modelo, _tipicos):
-    # NO₂ simulado de todas las combinaciones de la zona (viento de 0,5 en 0,5 m/s) → la peor y la mejor
-    filas = [{"epoca": epoca, "tipo_dia": tipo_dia, "tiempo": tiempo, "hora": hora, "dia_semana": dia, "mes": mes,
-              "festivo": festivo, "viento_vel": v, "viento_12h": v, "presion": _tipicos[epoca][tiempo][0],
-              "presion_dif24": _tipicos[epoca][tiempo][1], "humedad": _tipicos[epoca]["humedad"]}
-             for epoca, (mes, _) in sim_epocas.items() for tipo_dia, (dia, festivo) in sim_tipos_dia.items()
-             for tiempo in sim_tiempos for hora in range(24) for v in [x / 2 for x in range(7)]]
-    tabla = pd.DataFrame(filas)
-    # se ordena por lo que da el modelo sin cortar en 0: si no, hay muchos empates a 0 y saldría el primero de la lista
-    tabla["bruto"] = _modelo.predict(tabla[sim_variables])
-    tabla["no2"] = tabla["bruto"].clip(lower=0)
-    return tabla.loc[tabla["bruto"].idxmax()], tabla.loc[tabla["bruto"].idxmin()]
-
-
 with pestana_simulador:
     st.subheader("Simulador del tiempo")
-    # la tarjeta del resultado, unos píxeles más alta y con el mismo hueco arriba y abajo: Streamlit pone -1rem debajo
-    # de cada st.markdown, y la tarjeta de color se pegaba al borde de abajo (solo estilo: st.html con solo <style> no ocupa hueco)
-    st.html("<style>.st-key-tarjeta_simulador_resultado { padding-top: 22px !important; padding-bottom: 22px !important; } "
-            ".st-key-tarjeta_simulador_resultado [data-testid='stMarkdownContainer'] { margin-bottom: 0 !important; }</style>")
     meteo_sim = cargar_meteo()
     sim_tipicos = sim_tiempo_tipico(meteo_sim)
 
