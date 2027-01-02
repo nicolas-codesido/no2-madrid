@@ -6,7 +6,7 @@
 
 [![Mapa de NO₂ en Madrid](docs/app.png)](https://no2-madrid.streamlit.app/)
 
-## Resultados de 2025
+## Resultados
 
 - **6,08 µg/m³ de error absoluto medio** con XGBoost, frente a 8,09 con regresión lineal y 13,31 al repetir la semana anterior.
 - **439 de 521 episodios detectados (84 %)**. Cada día cuenta una vez por zona si alguna hora supera los 60 µg/m³.
